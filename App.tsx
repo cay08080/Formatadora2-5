@@ -6,6 +6,7 @@ import { LoadingEngine } from './services/LoadingEngine.ts';
 import { BeamSelector } from './components/BeamSelector.tsx';
 import { LoadDashboard } from './components/LoadDashboard.tsx';
 import { TruckView } from './components/TruckView.tsx';
+import { TopView } from './components/TopView.tsx';
 import { LayerDetails } from './components/LayerDetails.tsx';
 import { LoadReport } from './components/LoadReport.tsx';
 import { 
@@ -20,7 +21,8 @@ import {
   RefreshCw,
   Search,
   ArrowUp,
-  ClipboardList
+  ClipboardList,
+  FileText
 } from 'lucide-react';
 
 const App: React.FC = () => {
@@ -30,6 +32,7 @@ const App: React.FC = () => {
   const [gap, setGap] = useState<number | null>(0);
   const [enableHeightLimit, setEnableHeightLimit] = useState(true);
   const [maxHeightLimit, setMaxHeightLimit] = useState(350);
+  const [dtNumber, setDtNumber] = useState("");
   
   const [calculatedResult, setCalculatedResult] = useState<CalculationResult | null>(null);
   const [isStale, setIsStale] = useState(false);
@@ -40,8 +43,9 @@ const App: React.FC = () => {
     woodHeight,
     fixedGap: gap,
     enableHeightLimit,
-    maxHeightLimit
-  }), [vehicle, woodHeight, gap, enableHeightLimit, maxHeightLimit]);
+    maxHeightLimit,
+    dtNumber
+  }), [vehicle, woodHeight, gap, enableHeightLimit, maxHeightLimit, dtNumber]);
 
   const handleAddItem = (item: LoadItem) => {
     setItems(prev => [...prev, item]);
@@ -83,7 +87,7 @@ const App: React.FC = () => {
           <div className="flex items-center gap-6">
             <div className="hidden md:flex items-center gap-3 text-[10px] font-bold uppercase tracking-widest opacity-60">
               <LayoutGrid size={14} />
-              <span>Plataforma de Precisão v5.2</span>
+              <span>Plataforma de Precisão v14.0</span>
             </div>
           </div>
         </div>
@@ -101,6 +105,22 @@ const App: React.FC = () => {
               </div>
               
               <div className="space-y-6">
+                <div>
+                  <label className="block text-[10px] font-black text-slate-500 uppercase mb-2 ml-1 tracking-wider flex items-center gap-2">
+                    <FileText size={12} className="text-blue-500" /> Número da DT
+                  </label>
+                  <input 
+                    type="text"
+                    value={dtNumber}
+                    onChange={(e) => {
+                      setDtNumber(e.target.value);
+                      setIsStale(true);
+                    }}
+                    placeholder="Digite o Documento de Transporte"
+                    className="w-full p-4 bg-slate-50 border border-slate-200 rounded-2xl text-sm font-bold text-blue-700 focus:ring-4 focus:ring-blue-100 transition-all outline-none"
+                  />
+                </div>
+
                 <div className="group">
                   <label className="block text-[10px] font-black text-slate-500 uppercase mb-2 ml-1 tracking-wider">Veículo Transportador</label>
                   <select 
@@ -165,12 +185,6 @@ const App: React.FC = () => {
                       </div>
                       <span className="text-[10px] font-black text-slate-500 uppercase tracking-wider">Restrição de Altura</span>
                     </label>
-                    {enableHeightLimit && (
-                      <div className="flex items-center gap-2">
-                         <ArrowUp size={12} className="text-blue-500" />
-                         <span className="text-[10px] font-black text-blue-600 uppercase">3.5m Ativo</span>
-                      </div>
-                    )}
                   </div>
                   <div className={`transition-all ${enableHeightLimit ? 'opacity-100' : 'opacity-30 pointer-events-none'}`}>
                     <div className="flex items-center gap-3">
@@ -214,116 +228,31 @@ const App: React.FC = () => {
                     <p className="text-[11px] font-black leading-relaxed">{e}</p>
                   </div>
                 ))}
-                
-                {calculatedResult.warnings.map((w, idx) => (
-                  <div key={idx} className="bg-amber-600 p-8 rounded-3xl text-white space-y-4 shadow-xl border-2 border-white/20">
-                    <div className="flex items-center gap-3 font-black text-xs uppercase tracking-[0.2em]">
-                      <AlertCircle size={22} className="animate-pulse" />
-                      REVISÃO TÉCNICA
-                    </div>
-                    <p className="text-[11px] font-bold leading-relaxed">{w}</p>
-                  </div>
-                ))}
-
-                <div className="bg-slate-800 p-8 rounded-3xl text-white space-y-4 shadow-lg">
-                  <div className="flex items-center gap-3 font-black text-[10px] uppercase tracking-[0.2em] opacity-50">
-                    <Info size={16} />
-                    Logs de Engenharia
-                  </div>
-                  <ul className="space-y-3">
-                    {calculatedResult.engineeringNotes.map((note, idx) => (
-                      <li key={idx} className="text-[10px] font-medium opacity-80 border-l border-white/20 pl-4">{note}</li>
-                    ))}
-                  </ul>
-                </div>
               </div>
             )}
           </div>
 
           <div className="lg:col-span-8 space-y-12">
             {calculatedResult ? (
-              <>
-                <div className={isStale ? 'opacity-40 grayscale pointer-events-none transition-all blur-[2px]' : 'transition-all'}>
-                  <LoadDashboard result={calculatedResult} maxWidth={config.maxWidth} spacing={gap || 0} />
-                  <TruckView layers={calculatedResult.layers} maxWidth={config.maxWidth} spacing={gap || 0} />
-                  <div className="mt-12">
-                    <LayerDetails layers={calculatedResult.layers} />
-                  </div>
-                  <div className="mt-12">
-                    <LoadReport result={calculatedResult} config={config} />
-                  </div>
+              <div className={isStale ? 'opacity-40 grayscale pointer-events-none transition-all blur-[2px]' : 'transition-all'}>
+                <LoadDashboard result={calculatedResult} maxWidth={config.maxWidth} spacing={gap || 0} />
+                <TruckView layers={calculatedResult.layers} maxWidth={config.maxWidth} spacing={gap || 0} />
+                <TopView layers={calculatedResult.layers} maxWidth={config.maxWidth} />
+                <div className="mt-12 no-print">
+                  <LayerDetails layers={calculatedResult.layers} />
                 </div>
-              </>
+                <div className="mt-12">
+                  <LoadReport result={calculatedResult} config={config} />
+                </div>
+              </div>
             ) : (
               <div className="bg-white border-2 border-dashed border-slate-200 rounded-[56px] py-64 text-center flex flex-col items-center gap-10 print:hidden">
                 <div className="w-32 h-32 bg-slate-50 rounded-full flex items-center justify-center shadow-inner">
                   <Search size={48} className="text-slate-200" />
                 </div>
-                <div>
-                  <h4 className="font-black text-3xl text-slate-300 uppercase tracking-tighter">Engenharia em Espera</h4>
-                  <p className="text-slate-400 text-sm font-medium mt-3 max-w-sm mx-auto leading-relaxed">
-                    Ajuste o espaçamento obrigatório e inclua os materiais para visualização técnica.
-                  </p>
-                </div>
+                <h4 className="font-black text-3xl text-slate-300 uppercase tracking-tighter">Engenharia em Espera</h4>
               </div>
             )}
-
-            <div className="bg-white rounded-[40px] shadow-sm border border-slate-100 overflow-hidden print:hidden">
-              <div className="p-8 border-b border-slate-50 flex justify-between items-center bg-slate-50/30">
-                <h3 className="text-sm font-black text-slate-800 uppercase tracking-widest flex items-center gap-3">
-                  <ClipboardList className="text-blue-600" size={20} />
-                  Lista de Feixes
-                  <span className="bg-blue-600 text-white px-3 py-1 rounded-full text-[10px] shadow-lg shadow-blue-100">{items.length}</span>
-                </h3>
-                {items.length > 0 && (
-                  <button onClick={handleClear} className="text-[10px] font-black text-red-500 hover:text-red-700 uppercase tracking-widest flex items-center gap-2 group transition-all">
-                    <Trash2 size={14} className="group-hover:rotate-12 transition-transform" />
-                    Limpar
-                  </button>
-                )}
-              </div>
-              <div className="max-h-[600px] overflow-y-auto custom-scrollbar">
-                {items.length > 0 ? (
-                  <table className="w-full text-left text-sm">
-                    <thead className="bg-slate-50/50 text-[10px] uppercase tracking-[0.2em] text-slate-400 font-black border-b border-slate-100">
-                      <tr>
-                        <th className="px-10 py-6">Bitola</th>
-                        <th className="px-10 py-6">Comprimento</th>
-                        <th className="px-10 py-6 text-center">Entrega</th>
-                        <th className="px-10 py-6 text-center">Qtd</th>
-                        <th className="px-10 py-6 text-right">Ação</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-50">
-                      {items.map((item) => (
-                        <tr key={item.id} className="hover:bg-blue-50/20 transition-all group">
-                          <td className="px-10 py-7">
-                            <div className="font-black text-slate-700 tracking-tighter">{item.bitola}</div>
-                          </td>
-                          <td className="px-10 py-7">
-                            <span className="text-[10px] font-black text-blue-600 bg-blue-50 px-3 py-1.5 rounded-lg uppercase tracking-widest">
-                              {item.length} Metros
-                            </span>
-                          </td>
-                          <td className="px-10 py-7 text-center font-black text-slate-500">P{item.priority}</td>
-                          <td className="px-10 py-7 text-center font-black text-xl text-slate-800 tracking-tighter">{item.quantity}</td>
-                          <td className="px-10 py-7 text-right">
-                            <button onClick={() => handleRemoveItem(item.id)} className="text-slate-300 hover:text-red-600 transition-all p-3">
-                              <Trash2 size={20} />
-                            </button>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                ) : (
-                  <div className="p-32 text-center flex flex-col items-center gap-4">
-                    <ClipboardList className="text-slate-200" size={40} />
-                    <p className="text-slate-300 font-black uppercase text-[11px] tracking-[0.4em]">Inventário Vazio</p>
-                  </div>
-                )}
-              </div>
-            </div>
           </div>
         </div>
       </main>

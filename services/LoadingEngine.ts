@@ -11,82 +11,85 @@ import { BEAM_CATALOG } from '../constants.ts';
 
 export class LoadingEngine {
   private static MAX_SHIM_HEIGHT = 15; 
+  private static MAX_AUTO_SPACING = 50; 
 
   static calculate(items: LoadItem[], config: Config): CalculationResult {
     if (items.length === 0) {
       return { layers: [], totalWeight: 0, totalHeight: 0, maxWidthUsed: 0, errors: [], warnings: [], engineeringNotes: [] };
     }
 
-    const engineeringNotes: string[] = ["Protocolo Gerdau v11.1: Enclausuramento Condicional"];
+    const engineeringNotes: string[] = ["Soberania Geométrica v14.0 (Anti-Tombamento)"];
     const warnings: string[] = [];
     const errors: string[] = [];
     const mandatorySpacing = config.fixedGap || 0;
 
+    // 1. Preparação do Pool LIFO
     let pool = this.flattenItemsToSlots(items);
-    
-    // LIFO: Prioridade maior embaixo
     pool.sort((a, b) => b.priority - a.priority);
 
-    // 3. Construção Inicial das Camadas
-    let layers = this.buildInitialLayers(pool, config, mandatorySpacing);
+    // 2. Montagem Inicial por Prioridade Estrita
+    let layers = this.buildInitialLayersStrict(pool, config, mandatorySpacing);
 
-    // 4. --- SISTEMA DE ESTABILIZAÇÃO DE PIRÂMIDE ---
+    // 3. --- ALGORITMO DE SINKING POR ESTABILIDADE (Eliminação do Formato em I) ---
     let stable = false;
-    let attempts = 0;
-    while (!stable && attempts < 15) {
+    let safeguard = 0;
+    while (!stable && safeguard < 100) {
       stable = true;
+      safeguard++;
+
       for (let i = 0; i < layers.length - 1; i++) {
-        const base = layers[i];
-        const top = layers[i + 1];
+        let base = layers[i];
+        let top = layers[i + 1];
 
-        if (top.totalWidth > base.totalWidth) {
+        // Se o topo for mais largo que a base (Efeito Pescoço / I)
+        if (top.totalWidth > base.totalWidth + 0.1) {
           stable = false;
+
+          // TENTATIVA A: Expandir base via espaçamento (Limite 50cm)
+          const baseItemsWidth = base.slots.reduce((acc, s) => acc + s.width, 0);
+          const totalBaseGaps = (config.fixedGap || 0) > 0 ? (base.slots.length + 1) : (base.slots.length - 1);
           
-          // Tentativa A: Expandir base via espaçamento
-          const itemsWidthBase = base.slots.reduce((s, slot) => s + slot.width, 0);
-          
-          // Se houver espaçamento, usamos a regra N+1 (bordas inclusas)
-          // Se não houver, a largura é apenas a soma dos itens
-          let newSpacing = 0;
-          if (mandatorySpacing > 0) {
-            newSpacing = (top.totalWidth - itemsWidthBase) / (base.slots.length + 1);
-          } else if (base.slots.length > 1) {
-            newSpacing = (top.totalWidth - itemsWidthBase) / (base.slots.length - 1);
+          if (totalBaseGaps > 0) {
+            const requiredSpacing = (top.totalWidth - baseItemsWidth) / totalBaseGaps;
+            if (requiredSpacing <= this.MAX_AUTO_SPACING) {
+              const potentialWidth = baseItemsWidth + (totalBaseGaps * requiredSpacing);
+              if (potentialWidth <= config.maxWidth + 0.1) {
+                base.effectiveSpacing = requiredSpacing;
+                base.totalWidth = potentialWidth;
+                engineeringNotes.push(`Nível ${i+1}: Base expandida para ${requiredSpacing.toFixed(1)}cm para suportar Nível ${i+2}.`);
+                continue; 
+              }
+            }
           }
 
-          const totalGaps = mandatorySpacing > 0 ? (base.slots.length + 1) : (base.slots.length - 1);
-          const potentialBaseWidth = itemsWidthBase + (Math.max(0, totalGaps) * newSpacing);
+          // TENTATIVA B: Sinking - Descer o feixe mais largo do topo para a base
+          const widestTopIdx = top.slots.reduce((max, s, idx, arr) => s.width > arr[max].width ? idx : max, 0);
+          const candidate = top.slots[widestTopIdx];
           
-          if (potentialBaseWidth <= config.maxWidth + 0.1) {
-            base.effectiveSpacing = newSpacing;
-            base.totalWidth = top.totalWidth;
-            engineeringNotes.push(`Nível ${i+1}: Geometria ajustada para ${newSpacing.toFixed(1)}cm para suporte.`);
-            continue;
-          }
+          const currentBaseItemsWidth = base.slots.reduce((acc, s) => acc + s.width, 0);
+          const nextBaseGaps = (config.fixedGap || 0) > 0 ? (base.slots.length + 2) : (base.slots.length);
+          const potentialBaseWidthAfterSinking = currentBaseItemsWidth + candidate.width + (Math.max(0, nextBaseGaps) * base.effectiveSpacing);
 
-          // Tentativa B: Redistribuição (Descer feixe do topo para a base)
-          const lastSlotTop = top.slots[top.slots.length - 1];
-          const potentialBaseItemsWidth = itemsWidthBase + lastSlotTop.width;
-          const potentialGaps = mandatorySpacing > 0 ? (base.slots.length + 2) : (base.slots.length);
-          const potentialBaseTotalWidth = potentialBaseItemsWidth + (Math.max(0, potentialGaps) * base.effectiveSpacing);
-          
-          if (potentialBaseTotalWidth <= config.maxWidth) {
-            top.slots.pop();
-            base.slots.push(lastSlotTop);
-            this.updateLayerDimensions(base, base.effectiveSpacing, mandatorySpacing > 0);
+          if (potentialBaseWidthAfterSinking <= config.maxWidth) {
+            top.slots.splice(widestTopIdx, 1);
+            base.slots.push(candidate);
+            
+            // Recalcula ambas as camadas
+            this.updateLayerDimensions(base, base.effectiveSpacing, (config.fixedGap || 0) > 0);
             if (top.slots.length === 0) {
               layers.splice(i + 1, 1);
             } else {
-              this.updateLayerDimensions(top, top.effectiveSpacing, mandatorySpacing > 0);
+              this.updateLayerDimensions(top, top.effectiveSpacing, (config.fixedGap || 0) > 0);
             }
-            engineeringNotes.push(`Nível ${i+1}: Item movido para base para garantir pirâmide.`);
+            engineeringNotes.push(`Sinking: Item movido do Nível ${i+2} para Nível ${i+1} para eliminar estreitamento.`);
+            break; // Reinicia verificação de estabilidade
           } else {
-            errors.push(`BLOQUEIO DE SEGURANÇA: Base insuficiente para o Nível ${i+2}.`);
+            // Se não couber na base nem com sinking, o sistema tenta criar uma nova camada intermediária ou expandir a base ao limite
+            errors.push(`ERRO CRÍTICO: Impossível estabilizar Nível ${i+2}. Geometria de Pirâmide violada no limite de ${config.maxWidth}cm.`);
             stable = true;
           }
         }
       }
-      attempts++;
     }
 
     let totalWeight = 0;
@@ -100,7 +103,7 @@ export class LoadingEngine {
     });
 
     if (config.enableHeightLimit && totalHeight > config.maxHeightLimit) {
-      errors.push(`LIMITE DE ALTURA: ${totalHeight.toFixed(1)}cm excedido.`);
+      errors.push(`RECUSA: Carga excede altura limite (${totalHeight.toFixed(1)}cm).`);
     }
 
     return {
@@ -110,7 +113,8 @@ export class LoadingEngine {
       maxWidthUsed,
       errors,
       warnings,
-      engineeringNotes
+      engineeringNotes,
+      dtNumber: config.dtNumber
     };
   }
 
@@ -124,7 +128,7 @@ export class LoadingEngine {
     layer.minHeight = Math.min(...heights);
   }
 
-  private static buildInitialLayers(pool: ProcessedSlot[], config: Config, spacing: number): Layer[] {
+  private static buildInitialLayersStrict(pool: ProcessedSlot[], config: Config, spacing: number): Layer[] {
     let layers: Layer[] = [];
     let remainingPool = [...pool];
     const hasEnclausuramento = spacing > 0;
@@ -133,23 +137,20 @@ export class LoadingEngine {
       let currentLayerSlots: ProcessedSlot[] = [];
       let currentItemsWidth = 0;
       let i = 0;
+      const currentPriority = remainingPool[0].priority;
 
       while (i < remainingPool.length) {
         const slot = remainingPool[i];
+        if (slot.priority !== currentPriority) {
+          i++;
+          continue;
+        }
+
         const nextItemsWidth = currentItemsWidth + slot.width;
         const nextTotalGaps = hasEnclausuramento ? (currentLayerSlots.length + 2) : (currentLayerSlots.length);
         const potentialTotalWidth = nextItemsWidth + (Math.max(0, nextTotalGaps) * spacing);
         
-        const fitsWidth = potentialTotalWidth <= config.maxWidth;
-        
-        let fitsHeight = true;
-        if (currentLayerSlots.length > 0) {
-          const maxHeight = Math.max(...currentLayerSlots.map(s => s.height), slot.height);
-          const minHeight = Math.min(...currentLayerSlots.map(s => s.height), slot.height);
-          if (maxHeight - minHeight > this.MAX_SHIM_HEIGHT) fitsHeight = false;
-        }
-
-        if (fitsWidth && fitsHeight) {
+        if (potentialTotalWidth <= config.maxWidth) {
           currentLayerSlots.push(slot);
           currentItemsWidth += slot.width;
           remainingPool.splice(i, 1);
@@ -161,8 +162,7 @@ export class LoadingEngine {
       if (currentLayerSlots.length > 0) {
         layers.push(this.createLayer(layers.length, currentLayerSlots, spacing));
       } else {
-        const item = remainingPool.shift()!;
-        layers.push(this.createLayer(layers.length, [item], spacing));
+        remainingPool.shift();
       }
     }
     return layers;
@@ -216,11 +216,12 @@ export class LoadingEngine {
     const totalGaps = hasEnclausuramento ? (slots.length + 1) : (slots.length - 1);
     const totalWidth = itemsWidth + (Math.max(0, totalGaps) * spacing);
     
-    const heights = slots.map(s => s.height);
-    const maxHeight = Math.max(...heights);
-    const minHeight = Math.min(...heights);
-    return { index, slots, totalWidth, effectiveSpacing: spacing, maxHeight, minHeight, heightDiff: maxHeight - minHeight,
-      priority: slots.length > 0 ? Math.min(...slots.map(s => s.priority)) : 1
+    return { 
+      index, slots, totalWidth, effectiveSpacing: spacing, 
+      maxHeight: Math.max(...slots.map(s => s.height)), 
+      minHeight: Math.min(...slots.map(s => s.height)), 
+      heightDiff: 0,
+      priority: slots[0].priority
     };
   }
 }

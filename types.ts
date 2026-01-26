@@ -33,7 +33,7 @@ export interface Layer {
   index: number;
   slots: ProcessedSlot[];
   totalWidth: number;
-  effectiveSpacing: number; // New: dynamic spacing for stability
+  effectiveSpacing: number;
   maxHeight: number;
   minHeight: number;
   heightDiff: number;
@@ -42,12 +42,13 @@ export interface Layer {
 
 export interface CalculationResult {
   layers: Layer[];
-  totalWeight: number; // in Tons
-  totalHeight: number; // in cm
-  maxWidthUsed: number; // in cm
+  totalWeight: number;
+  totalHeight: number;
+  maxWidthUsed: number;
   errors: string[];
   warnings: string[];
   engineeringNotes: string[];
+  dtNumber?: string;
 }
 
 export enum VehicleType {
@@ -60,8 +61,9 @@ export enum VehicleType {
 export interface Config {
   vehicleType: VehicleType;
   maxWidth: number;
-  woodHeight: number; // Calço height in cm
+  woodHeight: number;
   fixedGap: number | null;
   enableHeightLimit: boolean;
   maxHeightLimit: number;
+  dtNumber?: string;
 }
